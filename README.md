@@ -1,38 +1,40 @@
 # TPAC 无线规划
 
-面向 OpenWrt 的可选 LuCI 扩展 `luci-app-tpac-floorplan`。在安装 AP 前模拟布点，在调整功率前比较各个房间的覆盖。
+`luci-app-tpac-floorplan` 是 TPAC 0.4 的独立 LuCI 扩展。导入户型图，标出墙体和 AP，在改变真实设备之前对照两个频段的覆盖、盲区与同频冲突。
 
-**设计阶段** · 计划以独立版本 0.1.0 配套 TPAC 0.4.0。当前提供离线交互原型和开发计划，暂未发布 IPK。
+[使用指南](docs/usage.md) · [开发与验收](docs/plan.md) · [方向图与绕射](docs/antenna.md) · [原厂规划工具技术分析](docs/planner-analysis.md)
 
-[方向图导入与绕射](docs/antenna.md) · [原厂工具技术分析](docs/planner-analysis.md) · [开发计划](docs/plan.md) · [单文件原型](prototype/index.html) · [墙体编辑](docs/walls.png) · [方案对比](docs/compare.png)
+![中文无线规划界面与示例住宅 5 GHz 覆盖](docs/zh-dark.png)
 
-![5 GHz 覆盖分析，显示两台虚拟 AP 的覆盖和重叠区域](docs/coverage.png)
-
-## 试用原型
-
-下载仓库后，用浏览器直接打开 `prototype/index.html`。也可以单独保存该文件。无需构建、联网或连接控制器。
-
-1. 切换 2.4 GHz 和 5 GHz，拖动虚拟 AP，观察达标面积和双 AP 重叠率。选中 AP 后可用方向键微调。
-2. 在「墙体编辑」点选内墙，修改材质，返回覆盖分析查看差异。
-3. 在「方案对比」切换当前与候选，查看主卧 AP 从 20 dBm 降到 17 dBm 的影响。可随时重置。
-4. 在「传播模型」切换室内环境，调节接收高度。指向或轻触地图查看距离和穿墙损耗。调整显示下限只改变着色，调整达标目标才会改变统计。
-
-5. 在「传播模型」选择 AP，调整吸顶或墙面安装和朝向，导入本地 ant 文件或[双频 JSON 示例](prototype/example.json)。开关墙端绕射，对照地图上的橙色绕射路径与青色直达路径。
-
-![传播模型与主卧面板 AP](docs/model.png)
-
-画面使用虚构户型、示例衰减值和简化模型。达标指预测信号不低于 −67 dBm，双 AP 重叠指两台 AP 同时达标的面积占比。所有修改仅保留在当前页面。只在浏览器中解析主动选择的方向图，不保存项目，不向设备下发配置。
-
-| 编辑内墙材质 | 对比降功率方案 |
+| 明亮主题 | 调优前后 |
 | --- | --- |
-| [![墙体编辑浅色界面](docs/walls.png)](docs/walls.png) | [![覆盖对比深色界面](docs/compare.png)](docs/compare.png) |
+| [![示例住宅和自动布点](docs/zh-day.png)](docs/zh-day.png) | [![虚拟 AP 的信道、功率与覆盖变化](docs/zh-proposal.png)](docs/zh-proposal.png) |
 
-## 计划中的扩展
+## 安装开发版
 
-原厂工程只读导入、图纸导入、自动描墙、多楼层、现场校准和自动布点仍在规划中。图纸默认留在浏览器。信道和功率求解、试用和回退由 TPAC 核心负责，未安装本扩展时也可使用基于实测数据的调优。
+选择本平台 `codex/0.4.0` 分支的 CI 产物，或使用 TPAC 主仓库的 Full 套装。当前为 0.1.0 开发版，配套 OpenWrt 24.10、TPAC 0.4 和中文语言包。在装有主组件的设备上安装单独的 IPK 后刷新 LuCI。
 
-## 原型回归
+```sh
+opkg install /tmp/luci-app-tpac-floorplan_*.ipk
+```
 
-在已安装 Playwright 和 Chromium 的 Node.js 环境运行 `node tests/prototype.cjs`。可用 `CHROMIUM_PATH` 选择浏览器，设置 `SCREENSHOTS=1` 重新生成四张预览图。可选设置 `ANT_DIR` 指向本地原厂方向表目录做批量读取验证。测试使用合成户型，不连接 AP。
+在「服务 → TPAC → 无线规划」打开示例住宅。拖动 AP 观察预测变化，或在「调优建议」中优化虚拟 AP。更换图纸后，先量一段已知长度的直线。自动描墙结果要经人工确认。未安装规划包时，TPAC 仍可根据测量数据给出建议。
 
-[GPL-3.0](LICENSE)
+图纸、天线表和原始测点默认保存在本机浏览器。同步需要显式确认，默认只共享真实设备的预测矩阵、校准摘要和共享名。同步和本地试算不会写入 AP。无线配置变更由主界面独立预览和试用。
+
+## 构建与回归
+
+使用 Python 3、Node.js 18 或更新版本和 `sha256sum`，执行以下命令。标准构建校验随包 PDF.js、测试输入与传播模型、检查权限、生成 IPK 和校验和。运行时不需要 Node.js，不加载远程脚本。
+
+```sh
+sh ci/build.sh
+(cd artifacts && sha256sum -c SHA256SUMS)
+```
+
+已安装 Playwright 和 Chromium 的开发环境可运行 `BROWSER_TESTS=1 sh ci/build.sh`。可通过 `CHROMIUM_PATH` 选择浏览器。跨楼层测试夹具见 [benchmark.js](tests/benchmark.js)。浏览器用合成图纸和模拟控制器完成导入、编辑、对照、脱敏、存储和性能回归。实机验收另见 TPAC 主仓库的 `docs/operations.md`。
+
+## 原型与许可
+
+[单文件原型](prototype/index.html) 保留早期设计和模型演示，可下载后离线打开。[双频方向表示例](prototype/example.json) 可用于测试导入。正式的 LuCI 扩展在 [luci-app-tpac-floorplan](luci-app-tpac-floorplan/) 目录。
+
+扩展代码采用 [GPL-3.0-only](LICENSE)。感谢 Mozilla PDF.js 项目。PDF 导入使用 [pdfjs-dist 6.5.438](https://www.npmjs.com/package/pdfjs-dist/v/6.5.438) 中的 `build/pdf.min.mjs` 和 `build/pdf.worker.min.mjs`，仅将文件名改为 `.js`。原有版权声明、[Apache-2.0 许可证](luci-app-tpac-floorplan/htdocs/luci-static/resources/tpac_floorplan/vendor/LICENSE)和[文件校验值](ci/pdfjs.sha256)随代码保存。本仓库不分发原厂程序、工程文件或产品方向图库。

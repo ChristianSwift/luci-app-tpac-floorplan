@@ -1,0 +1,6 @@
+{
+    "name": "luci-app-tpac-floorplan",
+    "type": "module",
+    "private": true,
+    "scripts": { "test": "sh ci/build.sh" }
+}

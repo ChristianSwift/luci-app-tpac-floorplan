@@ -1,0 +1,7 @@
+{
+	"luci-app-tpac-floorplan": {
+		"description": "Plan wireless coverage and synchronize projects",
+		"read": { "ubus": { "tpac": [ "floorplans", "floorplan_read", "floorplan_preview", "product_photo" ] } },
+		"write": { "ubus": { "tpac": [ "floorplan_update" ] } }
+	}
+}
