@@ -25,7 +25,7 @@ return view.extend({
 	},
 	render:function (data) {
 		var root = cards.root('floorplan'), host = E('div',{'class':'tp-wireless-planner'});
-		root.appendChild(host);
+		root.append(E('a',{'class':'tp-link',href:L.url('admin','services','tpac','profiles')+'#tuning'},[_('Radio optimization'),cards.icon('arrow')]),host);
 		data[0].mount(host, {
 			translate:function (text) { return _(text); },
 			username:document.getElementById('view')?.dataset.tpacOwner || null,
@@ -34,8 +34,8 @@ return view.extend({
 			read:endpoint('floorplan_read',['id']),
 			update:endpoint('floorplan_update',['id','revision','value','remove']),
 			preview:endpoint('floorplan_preview',['id','revision']),
-			tuning:L.url('admin','services','tpac','tuning'),
-			jobs:L.url('admin','services','tpac','jobs')
+			tuning:L.url('admin','services','tpac','profiles'),
+			jobs:L.url('admin','services','tpac','logs')+'#tasks'
 		});
 		return root;
 	},

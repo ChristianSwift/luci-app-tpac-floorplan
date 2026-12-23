@@ -423,7 +423,7 @@ export function advicePanel(app) {
         );
       }
   }
-  const target = app.api.tuning + (ready ? '#floorplan=' + app.p.id + '.' + ref.revision : '');
+  const target = app.api.tuning + (ready ? '#floorplan=' + app.p.id + '.' + ref.revision : '#tuning');
   const bound = allAPs(app.p).some((a) => a.identity);
   start.disabled ||= !bound;
   const ac = section(
