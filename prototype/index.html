@@ -61,6 +61,9 @@ input[type=range]{width:105px}
 #side input[type=range]{width:100%}
 @media(max-width:650px){.tabs{gap:1px}.tabs button{padding:9px 6px;font-size:12px}#modelbar{gap:8px}#modelbar label{flex-wrap:wrap}#modelbar input{width:95px}.legend span{font-size:11px}}
 @media print{header,nav.tabs,button:not(.item),input,.note{display:none}body{print-color-adjust:exact}main{padding:0}.grid{display:block}aside{display:flex}aside>div{flex:1}#side .item{padding:1px}#plan{max-height:47vh}#modelbar{margin-top:10px}}
+#side .row input{flex:1;min-width:0}#side .row{margin-top:8px}#side .row select{width:49%;padding:6px}#side output{min-width:45px;text-align:right}
+#side button:disabled{opacity:.45;cursor:default}#side select{max-width:100%}
+#side>div{min-width:0}#probe{min-height:44px}
 </style>
 <header><span class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM3 12h5m4 0h9M12 3v5m0 4v9"/></svg></span><strong>TPAC</strong><span class="muted">/</span>无线规划<div class="grow"></div><small>交互原型 · 模拟数据</small><button id="theme">浅色</button></header>
 <main>
@@ -69,10 +72,10 @@ input[type=range]{width:105px}
 <div class="grid"><div><section>
 <div class="bar"><h2 id="head"></h2><div class="grow"></div><div class="seg" id="scenario" hidden><button>当前</button><button>候选</button></div><div class="seg" id="band"><button>2.4 GHz</button><button>5 GHz</button></div></div>
 <div id="modelbar">
-<label>环境<select id="env"><option>开放</option><option>半开放</option><option>封闭</option><option>走廊</option></select></label>
+<label><input type="checkbox" id="diff" checked>墙端绕射</label><label>环境<select id="env"><option>开放</option><option>半开放</option><option>封闭</option><option>走廊</option></select></label>
 <label>显示下限 <input type="range" id="cut" min="-90" max="-20"><output id="cutval"></output></label>
 <label>达标目标 <input type="range" id="goal" min="-85" max="-45"><output id="goalval"></output></label>
-</div><div class="map"><svg id="plan" viewBox="0 0 900 510" aria-label="三室住宅平面图，选择接入点后可用方向键移动"></svg></div>
+</div><input type="file" hidden id="antfile"><div class="map"><svg id="plan" viewBox="0 0 900 510" aria-label="三室住宅平面图，选择接入点后可用方向键移动"></svg></div>
 <div class="legend" id="legend"></div><div id="probe"></div>
 </section><div class="stats" id="stats"></div></div>
 <aside id="side"></aside></div>
@@ -94,6 +97,8 @@ function reset(){
  $('cut').value=cut;$('goal').value=goal;
  aps=[{x:288,y:247,name:'客厅',z:2.8,ch:[1,36]},{x:686,y:163,name:'主卧',z:0.3,ch:[11,48]}];
  walls=[[337,62,337,170,1],[337,216,337,375,4],[337,419,337,448,1],[337,205,508,205,0],[555,205,588,205,0],[588,62,588,205,2],[588,205,622,205,0],[667,205,818,205,0],[337,301,402,301,1],[449,301,588,301,1],[588,301,634,301,4],[680,301,818,301,4],[588,301,588,448,1],[82,360,172,360,3],[246,360,337,360,3]];
+ diffract=$('diff').checked=true;sample=[454,142];
+ aps.forEach((a,i)=>Object.assign(a,{mount:i?'wall':'ceiling',mode:'auto',tables:[null,null],model:i?'TL-AP1308GI-PoE':'通用吸顶',yaw:i?225:0}));
  tab=0;band=1;selected=wall=0;proposed=1;render()
 }
 const rooms=[[207,112,'客厅'],[459,134,'书房'],[703,104,'主卧'],[207,405,'阳台'],[460,379,'餐厨'],[706,379,'次卧'],[560,254,'走廊']];
@@ -105,14 +110,162 @@ function direct(freq,d,power){
  const e=environments[scene];
  return power+2+e[2+band]+27.56-e[1]-20*Math.log10(freq)-10*e[0]*Math.log10(Math.max(1,d));
 }
+// Local polar axis points down for ceiling APs and out of the face for wall APs.
+const profiles = {
+ ceiling:[[-1.5,.5,1.5,.2,-1.3,-2.1,-2.6],[-6.2,-1.5,.3,-1.8,-4.8,-7.9,-6.8]],
+ wall:[[-3.5,-2.8,-.5,1.4,.9,-1.1,-.8],[0,-.5,-2,-4,-7,-10,-12]]
+};
+const rad=Math.PI/180;
+let diffract=true, sample=[454,142];
+const freqFor=a=>band?5000+5*a.ch[1]:2407+5*a.ch[0];
+const lerp=(a,b,t)=>a+(b-a)*t;
+function validateTable(t){
+ const valid=(v,min,max)=>Array.isArray(v)&&v.length>=2&&v.length<=361&&v.every((x,i)=>Number.isFinite(x)&&x>=min&&x<=max&&(!i||x>v[i-1]));
+ if(!t||!Number.isFinite(t.mhz)||!(t.mhz>=2400&&t.mhz<=2500||t.mhz>=5000&&t.mhz<=6000)||
+ !valid(t.az,-180,180)||!valid(t.polar,0,180)||t.az[0]!==-180||t.az.at(-1)!==180||
+ t.polar[0]!==0||t.polar.at(-1)!==180||!Array.isArray(t.db)||t.db.length!==t.az.length||
+ !t.db.every(row=>Array.isArray(row)&&row.length===t.polar.length&&row.every(x=>Number.isFinite(x)&&x>=-100&&x<=50)))
+ throw Error('请检查频率、角度范围和增益矩阵。');
+ // The two azimuth endpoints describe the same direction.
+ for(let j=0;j<t.polar.length;j++){
+  const mid=(t.db[0][j]+t.db.at(-1)[j])/2;
+  t.db[0][j]=t.db.at(-1)[j]=mid;
+ }
+ return t;
+}
+function interval(arr,x){
+ let i=0;while(i<arr.length-2&&x>arr[i+1])i++;
+ return i;
+}
+function interpolate(t,az,polar){
+ const i=interval(t.az,az),j=interval(t.polar,polar);
+ const v=(polar-t.polar[j])/(t.polar[j+1]-t.polar[j]);
+ return lerp(lerp(t.db[i][j],t.db[i][j+1],v),lerp(t.db[i+1][j],t.db[i+1][j+1],v),(az-t.az[i])/(t.az[i+1]-t.az[i]));
+}
+// Restricted reader for the planner's 512-byte-sector BIFF8 string workbooks.
+function readAnt(bytes){
+ const fail=()=>{throw Error('无法读取原厂方向表，请使用原始 ant 文件或示例 JSON。')};
+ const view=b=>new DataView(b.buffer,b.byteOffset,b.length);
+ const h=view(bytes),u=(v,i)=>v.getUint32(i,true),w=(v,i)=>v.getUint16(i,true);
+ if(u(h,0)!==0xe011cfd0||u(h,4)!==0xe11ab1a1||w(h,30)!==9||u(h,44)>109)fail();
+ const fat=[];
+ function sector(i){if(i>=bytes.length/512-1)fail();return bytes.subarray((i+1)*512,(i+2)*512)}
+ for(let i=0;i<u(h,44);i++){
+  let s=view(sector(u(h,76+i*4)));
+  for(let j=0;j<512;j+=4)fat.push(u(s,j));
+ }
+ const chain=start=>{
+  let seen=new Set(),out=new Uint8Array(bytes.length),n=0;
+  for(let i=start;i!==0xfffffffe;i=fat[i]){
+   if(seen.has(i)||i>=fat.length)fail();seen.add(i);out.set(sector(i),n);n+=512;
+  }
+  return out.subarray(0,n);
+ };
+ const directory=chain(u(h,48)),dir=view(directory);
+ let book;
+ for(let i=0;i<directory.length;i+=128){
+  if(new TextDecoder('utf-16le').decode(directory.subarray(i,i+16))==='Workbook'){
+   book=chain(u(dir,i+116)).subarray(0,u(dir,i+120));break;
+  }
+ }
+ if(!book)fail();
+ const b=view(book),parts=[],rows=[];let collecting=false;
+ for(let k=0;k+4<=book.length;){
+  let id=w(b,k),n=w(b,k+2);k+=4;if(k+n>book.length)fail();
+  collecting=id===252||collecting&&id===60;
+  if(collecting)parts.push(book.subarray(k,k+n));
+  if(id===253&&n===10){
+   let r=w(b,k),c=w(b,k+2);
+   if(r>=587||c>=16)fail();
+   (rows[r]??=[])[c]=u(b,k+6);
+  }
+  k+=n;
+ }
+ if(!parts.length||rows.length!==587)fail();
+ let part=0,pos=8;
+ function byte(){if(pos===parts[part].length){pos=0;if(++part>=parts.length)fail()}return parts[part][pos++]}
+ const strings=[],total=u(view(parts[0]),4);if(total>10000)fail();
+ for(let i=0;i<total;i++){
+  let len=byte()+256*byte(),wide=byte(),str='';
+  if(wide>1||len>512)fail();
+  for(let j=0;j<len;j++){
+   if(pos===parts[part].length)wide=byte();
+   str+=String.fromCharCode(byte()+(wide?256*byte():0));
+  }
+  strings.push(str);
+ }
+ function cell(r,c){let s=strings[rows[r]?.[c]];if(!s?.trim())fail();return Number(s)}
+ const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
+ // Signed sweep rows become polar angles; the other half is rotated by 180°.
+ return seq(21,k=>{
+  let r=k*28;
+  for(let i=0;i<25;i++)if(cell(r+2+i,1)!==i*15-180)fail();
+  for(let j=0;j<13;j++)if(cell(r,j+2)!==j*15)fail();
+  return {mhz:cell(r,0),az:seq(25,i=>15*i-180),polar:seq(13,j=>15*j),
+   db:seq(25,i=>seq(13,j=>cell(r+14+(i<12?-j:j),2+(i===24?12:i%12))))};
+ });
+}
+function parsePatterns(bytes){
+ if(bytes.length>2097152)throw Error('文件超过 2 MiB');
+ let data=bytes[0]===208?readAnt(bytes):JSON.parse(new TextDecoder().decode(bytes));
+ if(!Array.isArray(data))data=[data];
+ if(!data.length||data.length>64)throw Error('需要 1 至 64 张方向表');
+ data.forEach(validateTable);
+ if(new Set(data.map(t=>t.mhz)).size!==data.length)throw Error('频点重复');
+ return data.sort((a,b)=>a.mhz-b.mhz);
+}
+function correction(a,dx,dy,dz){
+ if(!a.mount||a.mode==='off')return 0;
+ const d=Math.hypot(dx,dy,dz);if(!d)return 0;
+ const yaw=a.yaw*rad,along=dx*Math.sin(yaw)-dy*Math.cos(yaw),right=dx*Math.cos(yaw)+dy*Math.sin(yaw);
+ const wall=a.mount==='wall',polar=Math.acos(clamp((wall?along:-dz)/d,-1,1))/rad;
+ const table=a.mode==='auto'&&a.tables[band];
+ if(table)return interpolate(table,Math.atan2(right,wall?dz:along)/rad,polar);
+ const q=polar/30,i=Math.min(5,Math.floor(q)),values=profiles[a.mount][band];
+ return lerp(values[i],values[i+1],q-i);
+}
+function crosses(x,y,X,Y,w){
+ const [u,t,r,s]=w;
+ const f=u===r?(u-x)/(X-x):(t-y)/(Y-y);
+ if(!(f>1e-7&&f<1-1e-7))return false;
+ const q=u===r?y+f*(Y-y):x+f*(X-x);
+ return u===r?q>=t&&q<s:q>=u&&q<r;
+}
+function freeEnd(x,y,own){
+ if(x<=82||x>=818||y<=62||y>=448)return false;
+ return !walls.some(w=>w!==own&&x>=w[0]&&x<=w[2]&&y>=w[1]&&y<=w[3]);
+}
 function signal(a,x,y,power,detail=false){
- let freq=band?5000+5*a.ch[1]:2407+5*a.ch[0];
- let d=Math.hypot((x-a.x)/50,(y-a.y)/50,a.z-rx);
- let v=direct(freq,d,power),penalty=0,count=0;
- for(let [u,t,r,s,m] of walls){
- let f=u===r?(u-a.x)/(x-a.x):(t-a.y)/(y-a.y);
- if(f>0&&f<1){let q=u===r?a.y+f*(y-a.y):a.x+f*(x-a.x);if(u===r?q>=t&&q<s:q>=u&&q<r){penalty+=loss[m][band];count++}}
- }return detail?{v:v-penalty,d,penalty,count}:v-penalty
+ const freq=freqFor(a),dx=(x-a.x)/50,dy=(y-a.y)/50,dz=rx-a.z;
+ const d=Math.hypot(dx,dy,dz),g=correction(a,dx,dy,dz),free=direct(freq,d,power);
+ let penalty=0,count=0,edge=null,bestGain=g,knife=0;
+ for(const w of walls)if(crosses(a.x,a.y,x,y,w)){penalty+=loss[w[4]][band];count++}
+ let straight=free+g-penalty,v=straight;
+ if(diffract&&penalty>6&&d>0){
+  for(const w of walls){
+   if(!crosses(a.x,a.y,x,y,w))continue;
+   for(let j=0;j<4;j+=2){
+    const ex=w[j],ey=w[j+1];
+    if(!freeEnd(ex,ey,w))continue;
+    const px=(ex-a.x)/50,py=(ey-a.y)/50;
+    const t=(px*dx+py*dy)/(dx*dx+dy*dy);
+    if(!(t>0&&t<1))continue;
+    const h=Math.hypot(px-t*dx,py-t*dy);
+    const nu=h*Math.sqrt(2*freq/(299.792458*d*t*(1-t)));
+    const J=6.9+20*Math.asinh(nu-.1)/Math.LN10;
+    const eg=correction(a,px,py,t*dz);
+    let candidate=free+eg-J;
+    if(candidate<=v)continue;
+    for(const other of walls){
+     if(other===w)continue;
+     if(crosses(a.x,a.y,ex,ey,other))candidate-=loss[other[4]][band];
+     if(crosses(ex,ey,x,y,other))candidate-=loss[other[4]][band];
+    }
+    if(candidate>v){v=candidate;edge=[ex,ey];bestGain=eg;knife=J}
+   }
+  }
+ }
+ return detail?{v,d,penalty,count,edge,straight,gain:bestGain,knife}:v;
 }
 function heat(next,draw){
  let c=document.createElement('canvas');c.width=184;c.height=97;let ctx=c.getContext('2d'),ok=0,both=0,n=0;
@@ -128,10 +281,10 @@ function render(){
  const edit=tab===1,cmp=tab===2,next=cmp&&proposed,light=document.body.classList.contains('light');
  active('tabs',tab);active('band',band);active('scenario',proposed);$('scenario').hidden=!cmp;
  $('compare').textContent=cmp?'返回分析':'对比方案　→';
- $('head').textContent=['预测信号强度','墙体与材质','覆盖对比','室内直达路径'][tab];
+ $('head').textContent=['预测信号强度','墙体与材质','覆盖对比','室内传播预测'][tab];
  $('cutval').textContent=cut+' dBm';$('goalval').textContent=goal+' dBm';
  $('modelbar').hidden=edit;$('probe').hidden=edit;
- let h=heat(next,!edit),base=cmp?heat(0,false):h,alt=cmp?heat(1,false):h;
+ let h=edit?{}:heat(next,true),base=cmp&&next?heat(0,false):h,alt=cmp&&!next?heat(1,false):h;
  let ink=edit?'var(--txt)':light?'#203543':'#ebf5f7';
  plan.innerHTML=`<g fill="var(--sub)" font-size="12" text-anchor="middle"><text x="450" y="32">14.72 m</text><text transform="translate(45 255) rotate(-90)">7.72 m</text><text x="757" y="485">2 m</text></g>
  <path d="M82 28h315m106 0h315M82 23v10m736-10v10M43 62v152m0 82v152M38 62h10m-10 386h10M707 470v5h100v-5" fill="none" stroke="var(--sub)"/>
@@ -142,27 +295,91 @@ function render(){
  <path d="M104 62h148m149 0h74m169 0h111M130 448h136m409 0h92" stroke="var(--map)" stroke-width="3"/>
  ${walls.map(([x,y,u,v,m],i)=>`<path data-wall="${i}" d="M${x} ${y}L${u} ${v}" stroke="${edit?colors[m]:ink}" stroke-width="${edit&&wall===i?12:5}" style="cursor:${edit?'pointer':'default'}"/>`).join('')}
  ${rooms.map(([x,y,n])=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="14" font-weight="600" fill="${ink}" style="paint-order:stroke;stroke:var(--map);stroke-width:${edit||light?0:2};stroke-opacity:.33">${n}</text>`).join('')}
- ${aps.map((a,i)=>`<g data-ap="${i}" transform="translate(${a.x} ${a.y})" style="cursor:grab" opacity="${edit?.48:1}"><circle r="28" fill="#142831" fill-opacity=".18" stroke="#fff" stroke-opacity=".75" stroke-dasharray="3 4"/><circle r="18" fill="#101821" stroke="${i===selected?'#cff957':'white'}" stroke-width="3"/><path d="M-10 -3q10 -9 20 0M-6 1q6 -5 12 0M-2 5q2 -2 4 0" stroke="#fff" fill="none" stroke-linecap="round" stroke-width="2.4"/><rect x="-54" y="26" width="108" height="24" rx="6" fill="#101821"/><text y="42" fill="white" font-size="12" text-anchor="middle">${a.name} AP · ${i&&next?17:20} dBm</text></g>`).join('')}`;
+ ${aps.map((a,i)=>`<g data-ap="${i}" transform="translate(${a.x} ${a.y})" style="cursor:grab" opacity="${edit?.48:1}">${a.mount==='wall'?'<path transform="rotate('+a.yaw+')" d="M0 -40L-7 -24H7Z" fill="#c9f450" stroke="#182312"/>':''}<circle r="28" fill="#142831" fill-opacity=".18" stroke="#fff" stroke-opacity=".75" stroke-dasharray="3 4"/><circle r="18" fill="#101821" stroke="${i===selected?'#cff957':'white'}" stroke-width="3"/><path d="M-10 -3q10 -9 20 0M-6 1q6 -5 12 0M-2 5q2 -2 4 0" stroke="#fff" fill="none" stroke-linecap="round" stroke-width="2.4"/><rect x="-54" y="26" width="108" height="24" rx="6" fill="#101821"/><text y="42" fill="white" font-size="12" text-anchor="middle">${a.name} AP · ${i&&next?17:20} dBm</text></g>`).join('')}`;
  $('legend').innerHTML=edit?used().map(i=>`<span><b style="color:${colors[i]}">━</b> ${label(i)}</span>`).join(''):'−75 <span class="ramp"></span> −25 dBm <div class="grow"></div>低于 ' + cut + ' dBm 隐藏 · 统计含隐藏区域';
  let stats=edit?[['内墙段',walls.length],['材质类型',new Set(walls.map(w=>w[4])).size],['图纸比例','50 px/m']]:[['达标面积',h.ok+'%'],['双 AP 重叠',h.both+'%'],['未达标面积',(113.6384*(100-h.ok)/100).toFixed(1)+' m²']];
  $('stats').innerHTML=stats.map(([k,v])=>`<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
- const a=aps[selected],m=walls[wall][4],delta=(alt.ok-base.ok).toFixed(1);
+ const a=aps[selected],m=walls[wall][4],delta=cmp?(alt.ok-base.ok).toFixed(1):0;
  $('side').innerHTML=edit?`<div><h2>编辑墙段 · ${wall+1}</h2><p>点选墙线，调整其材质。</p><select id="material" aria-label="材质">${mats.map((n,i)=>`<option value="${i}" ${m===i?'selected':''}>${label(i)}</option>`).join('')}</select><dl><dt>预设厚度</dt><dd>${thick[m]} mm</dd><dt>2.4 GHz 衰减</dt><dd>${loss[m][0]} dB</dd><dt>5 GHz 衰减</dt><dd>${loss[m][1]} dB</dd></dl></div><div><h3>材料分布</h3><dl>${used().map(i=>`<dt><b style="color:${colors[i]}">━</b> ${label(i)}</dt><dd>${walls.filter(w=>w[4]===i).length} 段</dd>`).join('')}</dl><button class="primary" id="back">查看覆盖效果</button></div>`:
  cmp?`<div><h2>主卧 AP · 降功率试算</h2><p>模拟保留两个信道，只将主卧发射功率降低一档。</p><dl><dt>发射功率</dt><dd>20 → 17 dBm</dd><dt>客厅 AP</dt><dd>保持 20 dBm</dd></dl></div><div><h3>当前 → 候选</h3><dl><dt>达标面积</dt><dd>${base.ok}% → ${alt.ok}%</dd><dt>双 AP 重叠</dt><dd>${base.both}% → ${alt.both}%</dd></dl><p>达标面积变化 ${delta} 个百分点。重叠减少也可能影响漫游，请核对边缘位置。</p></div><div><h3 class="accent">${alt.ok<base.ok?'建议保留当前功率':'需要现场核对'}</h3><p>${alt.ok<base.ok?"降低功率会缩小达标面积。":""}缺少实测，无法判断吞吐收益。</p><button id="back" class="primary">返回覆盖分析</button></div>`:
- `<div><div class="row"><h2>接入点</h2><div class="grow"></div><small>2 台虚拟 AP</small></div>${aps.map((o,i)=>`<button data-index="${i}" class="item ${selected===i?'on':''}"><i>0${i+1}</i><span><b>${o.name} AP</b><small>信道 ${o.ch[band]}　·　20 dBm</small></span></button>`).join('')}</div><div><h3>${a.name} AP</h3><dl><dt>水平位置</dt><dd>${((a.x-82)/50).toFixed(1)} m</dd><dt>垂直位置</dt><dd>${((a.y-62)/50).toFixed(1)} m</dd><dt>安装高度</dt><dd>${a.z} m</dd><dt>带宽</dt><dd>${band?80:20} MHz</dd></dl></div><div><h3 class="accent">${band?'共用一个 80 MHz 频块':'两个独立的 20 MHz 频块'}</h3><p>${band?'信道 36 和 48 的占用范围重叠。仅切换主信道无法分开这两台 AP。':'信道 1 和 11 分离，外部网络占用仍需现场测量。'}</p></div>`;
+ `<div><div class="row"><h2>接入点</h2><div class="grow"></div><small>2 台虚拟 AP</small></div>${aps.map((o,i)=>`<button data-index="${i}" class="item ${selected===i?'on':''}"><i>0${i+1}</i><span><b>${o.name} AP</b><small>信道 ${o.ch[band]}　·　20 dBm</small></span></button>`).join('')}</div><div><h3>${a.name} AP</h3><dl><dt>水平位置</dt><dd>${((a.x-82)/50).toFixed(1)} m</dd><dt>垂直位置</dt><dd>${((a.y-62)/50).toFixed(1)} m</dd><dt>安装高度</dt><dd>${a.z} m</dd><dt>方向图</dt><dd>${source(a)}</dd><dt>带宽</dt><dd>${band?80:20} MHz</dd></dl></div><div><h3 class="accent">${band?'共用一个 80 MHz 频块':'两个独立的 20 MHz 频块'}</h3><p>${band?'信道 36 和 48 的占用范围重叠。仅切换主信道无法分开这两台 AP。':'信道 1 和 11 分离，外部网络占用仍需现场测量。'}</p></div>`;
  if(tab===3){
-  let [n,p,a2,a5]=environments[scene];
-  $('side').innerHTML=`<div><h2>室内参数</h2><dl><dt>路径损耗指数 n</dt><dd>${n}</dd><dt>环境修正 A</dt><dd>${band?a5:a2} dB</dd><dt>场景扣减 P</dt><dd>${p} dB</dd><dt>接收高度</dt><dd id="rxval">${rx.toFixed(1)} m</dd></dl>
-  <input id="rx" aria-label="接收高度" type="range" min="0.3" max="2.5" step="0.1" value="${rx}"></div>
-  <div><h3>主卧 · TL-AP1308GI-PoE</h3><dl><dt>安装方式</dt><dd>面板 · 0.3 m</dd><dt>当前信道</dt><dd>${aps[1].ch[band]}</dd><dt>方向修正</dt><dd>0 dB</dd></dl><p>同型号共用资料。方向图缺失，按无方向修正估算。</p></div>
-  <div><h3 class="accent">模型范围</h3><p>按三维距离与实际信道频率计算，逐段扣除穿墙损耗。未模拟绕射，未用现场测点校准。</p></div>`;
+  $('side').innerHTML=antennaUI(a);
+  $('mount').value=a.mount;$('mode').value=a.mode;
  }
- if(!edit)probe(488,281);
- $('note').textContent=['拖动 AP 或选中后用方向键微调。仅预测直达路径，未计绕射和天线方向修正。','墙体衰减采用规划预设，尚未实测。选择内墙后可修改材质，再查看热图变化。','切换当前与候选查看同一位置的差异。此原型不会向设备下发配置。','移动指针或轻触地图查看预测结果。调整接收高度后可比较不同终端位置。'][tab];
+ if(!edit)probe(...sample);
+ $('note').textContent=['拖动 AP 或选中后用方向键微调。传播模型页可导入方向图。','墙体衰减采用规划预设，尚未实测。选择内墙后可修改材质，再查看热图变化。','切换当前与候选查看同一位置的差异。此原型不会向设备下发配置。','移动指针或轻触地图查看预测结果。测点显示最强 AP。黄箭头表示朝向。橙色折线表示绕射路径，青色直线表示直达路径。'][tab];
 }
+function source(a){
+ if(a.mode==='off')return '已关闭 · 0 dB';
+ if(a.mode==='auto'&&a.tables[band])return '已导入 · '+a.tables[band].mhz+' MHz';
+ return a.mount==='wall'&&band?'通用估算 · 缺同类样本':'同类估算 · '+(a.mount==='wall'?8:band?8:15)+' 个型号';
+}
+function chart(a){
+ const path=[];
+ for(let deg=0;deg<=360;deg+=3){
+  let g=correction(a,Math.sin(deg*rad),-Math.cos(deg*rad),0);
+  let r=clamp((g+24)*2,2,62);
+  path.push((76+r*Math.sin(deg*rad))+','+(75-r*Math.cos(deg*rad)));
+ }
+ return `<svg viewBox="0 0 152 150" width="100%" height="148" aria-label="水平切面，顶部朝北">
+ <g stroke="var(--sub)" stroke-opacity=".48" fill="none" stroke-dasharray="2 3"><path d="M12 75H140M76 11V139"/>
+ <circle cx="76" cy="75" r="24"/><circle cx="76" cy="75" r="48"/><circle cx="76" cy="75" r="60"/></g>
+ <polygon points="${path.join(' ')}" stroke="var(--green)" fill="var(--green)" fill-opacity=".17" stroke-width="2"/>
+ <path transform="rotate(${a.yaw} 76 75)" d="M76 75V20m-4 6 4-6 4 6" stroke="var(--lime)" fill="none" stroke-width="2"/>
+ <text x="76" y="10" text-anchor="middle" fill="var(--sub)" font-size="10">北</text></svg>`;
+}
+function antennaUI(a){
+ return `<div><h2>天线方向图</h2>
+ <select id="target" aria-label="接入点">${aps.map((o,i)=>`<option value="${i}" ${i===selected?'selected':''}>${o.name} AP · ${o.model}</option>`).join('')}</select>
+ <div class="row"><select id="mount" aria-label="安装方式"><option value="ceiling">吸顶</option><option value="wall">墙面</option></select>
+ <select id="mode" aria-label="方向修正"><option value="auto">自动选择</option><option value="estimate">仅估算</option><option value="off">关闭修正</option></select></div>
+ ${chart(a)}<center class="accent">${source(a)}</center>
+ <small>水平切面 · 虚线环 −12 / 0 / +6 dB</small>
+ <div class="row">朝向 <input aria-label="朝向" type="range" id="yaw" min="0" max="355" step="5" value="${a.yaw}"><output id="angle">${a.yaw}°</output></div>
+ <div class="row">高度 <input aria-label="安装高度" type="range" id="height" min="0.3" max="5" step="0.1" value="${a.z}"><output id="zval">${a.z} m</output></div>
+ <div class="row"><button id="import">导入方向图</button><button id="clear" ${a.tables.some(Boolean)?'':'disabled'}>移除</button></div>
+ <p>${a.tables[band]?'当前频段已载入。':'方向图缺失。'}支持原厂 ant 工作簿或 JSON，仅本页有效。</p><button id="example">下载双频示例</button>
+ </div><div><h3>室内参数</h3><dl><dt>损耗指数 n</dt><dd>${environments[scene][0]}</dd><dt>接收高度</dt><dd id="rxval">${rx.toFixed(1)} m</dd></dl>
+ <input id="rx" aria-label="接收高度" type="range" min="0.3" max="2.5" step="0.1" value="${rx}"></div>`;
+}
+let target;
+$('antfile').onchange=async e=>{
+ const file=e.target.files[0],a=target;
+ e.target.value='';
+ if(!file)return;
+ try{
+  if(file.size>2097152)throw Error('文件超过 2 MiB');
+  const tables=parsePatterns(new Uint8Array(await file.arrayBuffer()));
+  if(!aps.includes(a))return;
+  const updates=[];
+  for(const b of [0,1]){
+   const freq=b?5000+5*a.ch[1]:2407+5*a.ch[0];
+   const candidates=tables.filter(t=>b?t.mhz>=5000:t.mhz<5000);
+   if(candidates.length){
+    const near=candidates.reduce((p,t)=>Math.abs(t.mhz-freq)<Math.abs(p.mhz-freq)?t:p);
+    a.tables[b]=near;updates.push(near.mhz+' MHz');
+   }
+  }
+  a.mode='auto';render();
+  $('note').textContent=a.name+' AP 已导入 '+updates.join('、')+'。请确认型号与安装方向。';
+ }catch(err){$('note').textContent='未更改方向图。'+(err instanceof SyntaxError?'请检查 JSON 格式。':err.message)}
+};
+$('diff').onchange=e=>{diffract=e.target.checked;render()};
+
 function probe(x,y){
- const hits=aps.map((a,i)=>({...signal(a,x,y,i&&tab===2&&proposed?17:20,true),name:a.name})).sort((a,b)=>b.v-a.v);
+ sample=[x,y];
+ const hits=aps.map((a,i)=>({...signal(a,x,y,i&&tab===2&&proposed?17:20,true),name:a.name,a})).sort((a,b)=>b.v-a.v);
  const h=hits[0];$('probe').textContent='测点  '+((x-82)/50).toFixed(1)+' × '+((y-62)/50).toFixed(1)+' m　·　'+h.name+' AP　'+h.v.toFixed(1)+' dBm　·　距离 '+h.d.toFixed(1)+' m　·　穿墙 '+h.count+' 段 / '+h.penalty+' dB';
+ $('probe').textContent+='　·　方向 '+h.gain.toFixed(1)+' dB　·　'+(h.edge?'绕射改善 '+(h.v-h.straight).toFixed(1)+' dB':'直达');
+ $('ray')?.remove();
+ if(tab===3){
+  const ray=document.createElementNS(ns,'polyline');
+  ray.id='ray';ray.style.pointerEvents='none';ray.setAttribute('fill','none');
+  ray.setAttribute('stroke',h.edge?'#ffa34b':'#43fbd6');ray.setAttribute('stroke-width',3);
+  ray.setAttribute('stroke-dasharray','6 4');
+  ray.setAttribute('points',[h.a.x,h.a.y,...(h.edge||[]),x,y].join(' '));plan.appendChild(ray);
+ }
  let dot=$('marker');if(!dot){dot=document.createElementNS(ns,'circle');dot.id='marker';dot.setAttribute('r',5);dot.setAttribute('fill','#132035');dot.setAttribute('stroke','white');dot.setAttribute('stroke-width',2);dot.style.pointerEvents='none';plan.appendChild(dot)}
  dot.setAttribute('cx',x);dot.setAttribute('cy',y)
 }
@@ -170,13 +387,32 @@ $('env').onchange=e=>{scene=e.target.selectedIndex;render()};
 $('cut').oninput=e=>{cut=+e.target.value;render()};
 $('goal').oninput=e=>{goal=+e.target.value;render()};
 $('print').onclick=()=>window.print();
-$('side').oninput=e=>{if(e.target.id==='rx'){rx=+e.target.value;$('rxval').textContent=rx.toFixed(1)+' m'}};
+$('side').oninput=e=>{if(e.target.id==='yaw')$('angle').textContent=e.target.value+'°';if(e.target.id==='height')$('zval').textContent=e.target.value+' m';if(e.target.id==='rx'){rx=+e.target.value;$('rxval').textContent=rx.toFixed(1)+' m'}};
 function group(id,fn){Array.from($(id).children).forEach((b,i)=>b.onclick=()=>{fn(i);render()})}
 group('tabs',i=>tab=i);group('band',i=>band=i);group('scenario',i=>proposed=i);
 $('reset').onclick=reset;$('compare').onclick=()=>{tab=tab===2?0:2;proposed=1;render()};
 $('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('light')?'深色':'浅色';render()};
-$('side').onclick=e=>{let b=e.target.closest('button');if(!b)return;if(b.id==='back')tab=0;else selected=+b.dataset.index;render();if(tab===0&&b.dataset.index)$('side').querySelector('.on').focus()};
-$('side').onchange=e=>{if(e.target.id==='rx'){render();$('rx').focus()}else if(e.target.id==='material'){walls[wall][4]=+e.target.value;render();$('material').focus()}};
+$('side').onclick=e=>{let b=e.target.closest('button');if(!b)return;
+ if(b.id==='example'){
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify([
+  {"mhz":2412,"az":[-180,-90,0,90,180],"polar":[0,45,90,135,180],"db":[[1,0,-3,-6,-9],[1,0,-4,-7,-9],[1,0,-2,-5,-9],[1,0,-4,-7,-9],[1,0,-3,-6,-9]]},
+  {"mhz":5180,"az":[-180,-90,0,90,180],"polar":[0,45,90,135,180],"db":[[2,0,-4,-8,-12],[2,-1,-5,-9,-12],[2,1,-3,-7,-12],[2,-1,-5,-9,-12],[2,0,-4,-8,-12]]}
+],null,2)],{type:'application/json'}));
+  link.download='example.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);return
+ }
+ if(b.id==='import'){target=aps[selected];$('antfile').click();return}
+ if(b.id==='clear'){aps[selected].tables=[null,null];render();return}
+ if(b.id==='back')tab=0;else selected=+b.dataset.index;render();if(tab===0&&b.dataset.index)$('side').querySelector('.on').focus()};
+$('side').onchange=e=>{
+ const {id,value}=e.target,a=aps[selected];
+ if(id==='target')selected=+value;
+ if(id==='mode')a.mode=value;
+ if(id==='mount'){a.mount=value;a.z=value==='wall'?1.5:2.8}
+ if(id==='yaw')a.yaw=+value;
+ if(id==='height')a.z=+value;
+ if(id!=='rx'&&id!=='material'){render();$(id).focus();return}
+ if(e.target.id==='rx'){render();$('rx').focus()}else if(e.target.id==='material'){walls[wall][4]=+e.target.value;render();$('material').focus()}};
 function cursor(e){
  if(tab===1)return;
  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(plan.getScreenCTM().inverse());
@@ -186,6 +422,6 @@ plan.onpointerdown=e=>{cursor(e);let g=e.target.closest('[data-ap]');if(tab===1&
 plan.onpointermove=e=>{if(drag!==e.pointerId)return cursor(e);let p=new DOMPoint(e.clientX,e.clientY).matrixTransform(plan.getScreenCTM().inverse());move(p.x,p.y)};
 function move(x,y){Object.assign(aps[selected],{x:clamp(x,137,763),y:clamp(y,91,396)});render()}
 plan.onlostpointercapture=()=>drag=null;
-document.addEventListener('keydown',e=>{if(tab!==0||!e.key.startsWith('Arrow'))return;e.preventDefault();let a=aps[selected];move(a.x+5*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),a.y+5*((e.key==='ArrowDown')-(e.key==='ArrowUp')))});
+document.addEventListener('keydown',e=>{if(e.target.matches('input,select')||tab!==0||!e.key.startsWith('Arrow'))return;e.preventDefault();let a=aps[selected];move(a.x+5*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),a.y+5*((e.key==='ArrowDown')-(e.key==='ArrowUp')))});
 reset();
 </script></html>
