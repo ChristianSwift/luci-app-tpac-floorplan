@@ -1,0 +1,12 @@
+{% include('header') %}
+
+<div id="view" data-tpac-owner="{{ entityencode(ctx.authuser || '', true) }}">
+	<div class="spinning">{{ _('Loading view…') }}</div>
+	<script>
+		L.require('ui').then(function(ui) {
+			ui.instantiateView('tpac/floorplan');
+		});
+	</script>
+</div>
+
+{% include('footer') %}

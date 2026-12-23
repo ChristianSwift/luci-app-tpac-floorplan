@@ -91,7 +91,13 @@ with tarfile.open(ipk) as pkg:
         name = 'luci-app-tpac-floorplan'
         acl = json.load(data.extractfile(f'./usr/share/rpcd/acl.d/{name}.json'))[name]
         menu = json.load(data.extractfile(f'./usr/share/luci/menu.d/{name}.json'))['admin/services/tpac/floorplan']
-        assert menu['action']['path'] == 'tpac/floorplan' and menu['depends']['acl'] == [name]
+        assert menu['action'] == {'type': 'template', 'path': 'tpac/floorplan'} and menu['depends']['acl'] == [name]
+        template = './usr/share/ucode/luci/template/tpac/floorplan.ut'
+        page = data.extractfile(template).read().decode()
+        view = data.extractfile('./www/luci-static/resources/view/tpac/floorplan.js').read().decode()
+        assert 'entityencode(ctx.authuser' in page and 'data-tpac-owner=' in page
+        assert 'dataset.tpacOwner || null' in view and 'session' not in view + page
+        assert set(acl['read']['ubus']) == {'tpac'}
         assert set(acl['read']['ubus']['tpac']) == {'floorplans', 'floorplan_read', 'floorplan_preview', 'product_photo'}
         assert acl['write'] == {'ubus': {'tpac': ['floorplan_update']}}
         assert './www/luci-static/resources/tpac_floorplan/vendor/LICENSE' in entries
@@ -101,5 +107,5 @@ assert './www/luci-static/resources/view/tpac/floorplan.js' in entries
 assert './www/luci-static/resources/tpac_floorplan/worker.js' in entries
 assert './www/luci-static/resources/tpac_floorplan/vendor/pdf.worker.js' in entries
 assert './usr/share/rpcd/acl.d/luci-app-tpac-floorplan.json' in entries
-assert all(p.startswith(('./www/luci-static/resources/', './usr/share/luci/menu.d/', './usr/share/rpcd/acl.d/')) for p in entries)
+assert all(p == template or p.startswith(('./www/luci-static/resources/', './usr/share/luci/menu.d/', './usr/share/rpcd/acl.d/')) for p in entries)
 print(ipk.name, ipk.stat().st_size)

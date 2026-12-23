@@ -14,15 +14,13 @@ function endpoint(method, params) {
 	};
 }
 var inventory = endpoint('floorplans');
-var username = rpc.declare({ object:'session', method:'get', params:['keys'], expect:{values:{}} });
 
 return view.extend({
 	load:function () {
 		var src = new URL(L.resource('tpac_floorplan/app.js'), document.baseURI);
 		return Promise.all([
 			import(src.href),
-			inventory().catch(function () { return {}; }),
-			username(['username']).catch(function () { return {}; })
+			inventory().catch(function () { return {}; })
 		]);
 	},
 	render:function (data) {
@@ -30,7 +28,7 @@ return view.extend({
 		root.appendChild(host);
 		data[0].mount(host, {
 			translate:function (text) { return _(text); },
-			username:data[2].username || L.env.username || null,
+			username:document.getElementById('view')?.dataset.tpacOwner || null,
 			writable:L.hasViewPermission() === true,
 			initial:data[1], inventory:inventory, image:cards.productImage,
 			read:endpoint('floorplan_read',['id']),

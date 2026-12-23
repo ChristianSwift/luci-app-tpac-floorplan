@@ -2,7 +2,7 @@
 	"admin/services/tpac/floorplan": {
 		"title": "Wireless planning",
 		"order": 33,
-		"action": { "type": "view", "path": "tpac/floorplan" },
+		"action": { "type": "template", "path": "tpac/floorplan" },
 		"depends": { "acl": [ "luci-app-tpac-floorplan" ] }
 	}
 }
