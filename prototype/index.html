@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>无线规划 · TPAC</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0e1013;--card:#16191d;--line:#2c3138;--txt:#eef0f2;--sub:#a3adb9;--lime:#c9f450;--chip:#23282e;--green:#43d9bf;--grid:#2b3139;--map:#12161b;--a:#1e3028}
+.light{color-scheme:light;--bg:#f3f5f7;--card:#fff;--line:#dce2e6;--txt:#1a2632;--sub:#576676;--lime:#527312;--chip:#eef2f5;--green:#067969;--grid:#d7dde2;--map:#f4f7fa;--a:#ebf6df}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+button,select{font:inherit;border:1px solid var(--line);background:var(--chip);border-radius:7px;color:inherit;padding:8px 13px;cursor:pointer}
+button:hover,select:hover{border-color:var(--lime)}
+header,.row,.bar,.tabs,.seg,.legend,.stat{display:flex;align-items:center;gap:12px}
+header{height:64px;background:var(--card);border-bottom:1px solid var(--line);padding:0 3%}
+header strong{font-size:17px;letter-spacing:1px}
+.brand{display:grid;place-items:center;width:33px;height:33px;border-radius:9px;background:#c9f450;color:#151912}
+main{max-width:1640px;margin:auto;padding:26px 3%}
+.grow{flex:1}.muted,small{color:var(--sub)}small{font-size:12px}
+h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:.5px}h2{font-size:16px}h3{font-size:14px}
+.tabs{gap:5px;margin:22px 0 18px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-radius:0;border-bottom:2px solid transparent;padding:10px 19px 13px}
+.tabs button,.seg button,.item{background:transparent;color:var(--sub)}
+.tabs button.on{color:var(--lime);border-color:var(--lime)}
+.seg{gap:3px;border:1px solid var(--line);border-radius:8px;padding:3px}
+.seg button{padding:5px 14px;border:1px solid transparent;font-size:13px}
+.seg button.on,.item.on{background:var(--a);color:var(--lime)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 298px;gap:16px}
+section,aside,.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.bar{padding:16px 20px;flex-wrap:wrap}
+.map{background:radial-gradient(var(--grid) 1px,transparent 1px) 0 0/18px 18px,var(--map);border-block:1px solid var(--line);position:relative;display:grid;place-items:center;min-height:380px}
+svg#plan{width:100%;display:block;max-height:62vh;min-height:380px;touch-action:none;user-select:none}
+.legend{font-size:12px;color:var(--sub);padding:16px 22px;flex-wrap:wrap}
+.ramp{width:160px;height:7px;border-radius:6px;background:linear-gradient(90deg,#7457b2,#3179bd,#26aeaf,#82ce74,#d2ed67)}
+aside>div{padding:19px;border-bottom:1px solid var(--line)}
+aside>div:last-child{border:0}
+.item{width:100%;display:flex;align-items:center;gap:10px;text-align:left;border:1px solid transparent;padding:10px;margin-top:7px}
+.item.on{border-color:color-mix(in srgb,var(--lime) 30%,transparent)}
+.item b{display:block;color:var(--txt);font-weight:550}
+.item i{font-style:normal;font:600 12px monospace;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;background:var(--chip);border:1px solid var(--line)}
+dl{display:grid;grid-template-columns:1fr auto;gap:15px;margin:17px 0 0}
+dt{color:var(--sub)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.stat{padding:15px 20px;justify-content:space-between}
+.stat b{font-size:23px;font-variant-numeric:tabular-nums}
+.stat span{color:var(--sub);font-size:13px}
+.primary{border:0;color:#14210b;background:#c9f450;font-weight:600}
+.note{margin-top:13px;font-size:13px;color:var(--sub)}
+.accent{color:var(--green)}
+#side select{width:100%;margin-top:12px}
+#side p{margin-top:10px;color:var(--sub);font-size:13px}
+#side button.primary{width:100%;margin-top:16px}
+[hidden]{display:none!important}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.map,svg#plan{min-height:0}header{gap:8px}.stat{padding:10px;flex-wrap:wrap}}
+@media(max-width:650px){.hide{display:none}.bar,.legend{padding:12px;gap:7px}.stats{gap:5px}.stat b{font-size:18px}.stat span{font-size:11px}.tabs button{padding:10px 9px}.seg button{padding:5px 8px}.row{gap:7px}h1{font-size:21px}main{padding-top:16px}button{padding:7px 10px}header strong{font-size:14px}.ramp{width:75px}}
+</style>
+<header><span class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM3 12h5m4 0h9M12 3v5m0 4v9"/></svg></span><strong>TPAC</strong><span class="muted">/</span>无线规划<div class="grow"></div><small>交互原型 · 模拟数据</small><button id="theme">浅色</button></header>
+<main>
+<div class="row"><h1>云栖公寓</h1><span class="muted">/　1F</span><div class="grow"></div><button id="reset">重置</button><button class="primary" id="compare">对比方案　→</button></div>
+<nav class="tabs" id="tabs"><button>覆盖分析</button><button>墙体编辑</button><button>方案对比</button></nav>
+<div class="grid"><div><section>
+<div class="bar"><h2 id="head"></h2><div class="grow"></div><div class="seg" id="scenario" hidden><button>当前</button><button>候选</button></div><div class="seg" id="band"><button>2.4 GHz</button><button>5 GHz</button></div></div>
+<div class="map"><svg id="plan" viewBox="0 0 900 510" aria-label="三室住宅平面图，选择接入点后可用方向键移动"></svg></div>
+<div class="legend" id="legend"></div>
+</section><div class="stats" id="stats"></div></div>
+<aside id="side"></aside></div>
+<div class="note" id="note" role="status"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),plan=$('plan'),ns='http://www.w3.org/2000/svg';
+let tab=0,band=1,selected=0,wall=0,proposed=1,drag=null,aps,walls;
+const mats=['轻质隔墙','砖墙','钢筋混凝土','玻璃'],loss=[[2,3],[4,7],[8,13],[2,4]],colors=['#68cfbb','#71aef5','#f3ac61','#c6a7ff'];
+function reset(){
+ aps=[{x:288,y:247,name:'客厅',ch:[1,36]},{x:686,y:163,name:'主卧',ch:[11,48]}];
+ walls=[[337,62,337,170,1],[337,216,337,375,1],[337,419,337,448,1],[337,205,508,205,0],[555,205,588,205,0],[588,62,588,205,2],[588,205,622,205,0],[667,205,818,205,0],[337,301,402,301,1],[449,301,588,301,1],[588,301,634,301,1],[680,301,818,301,1],[588,301,588,448,0],[82,360,172,360,3],[246,360,337,360,3]];
+ tab=0;band=1;selected=wall=0;proposed=1;render()
+}
+const rooms=[[207,112,'客厅'],[459,134,'书房'],[703,104,'主卧'],[207,405,'阳台'],[460,379,'餐厨'],[706,379,'次卧'],[560,254,'走廊']];
+const furniture='<rect x="106" y="143" width="48" height="146" rx="9"/><path d="M118 143v146m0-98h36m-36 50h36"/><rect x="181" y="181" width="52" height="76" rx="11"/><rect x="313" y="118" width="11" height="82"/><rect x="356" y="76" width="96" height="29" rx="3"/><circle cx="392" cy="118" r="11"/><rect x="715" y="73" width="91" height="110" rx="6"/><path d="M780 73v110m0-55h26"/><rect x="706" y="323" width="97" height="100" rx="6"/><path d="M779 323v100m0-50h24"/><rect x="363" y="347" width="64" height="69" rx="14"/><path d="M558 316v110h-83v-22h60v-88z"/><circle cx="114" cy="412" r="18"/><circle cx="141" cy="422" r="11"/>';
+const doors='<path d="M337 170h-46a46 46 0 0 0 46 46M508 205v-47a47 47 0 0 1 47 47M667 205v-45a45 45 0 0 0-45 45M402 301v47a47 47 0 0 0 47-47M634 301v46a46 46 0 0 0 46-46M337 375h44a44 44 0 0 1-44 44"/>';
+const rgb=[[116,87,178],[49,121,189],[38,174,175],[130,206,116],[210,237,103]];
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+function signal(a,x,y,power){
+ let v=(band?-41:-36)+power-20-27*Math.log10(Math.max(1,Math.hypot(x-a.x,y-a.y,55)/50));
+ for(let [u,t,r,s,m] of walls){
+ let f=u===r?(u-a.x)/(x-a.x):(t-a.y)/(y-a.y);
+ if(f>0&&f<1){let q=u===r?a.y+f*(y-a.y):a.x+f*(x-a.x);if(u===r?q>=t&&q<s:q>=u&&q<r)v-=loss[m][band]}
+ }return v
+}
+function heat(next,draw){
+ let c=document.createElement('canvas');c.width=184;c.height=97;let ctx=c.getContext('2d'),ok=0,both=0,n=0;
+ for(let j=0;j<97;j++)for(let i=0;i<184;i++){
+ let x=84+4*i,y=64+4*j,a=signal(aps[0],x,y,20),b=signal(aps[1],x,y,next?17:20),v=Math.max(a,b);
+ ok+=v>=-67;both+=Math.min(a,b)>=-67;n++;
+ if(draw){let z=clamp((v+84)/10,0,3.999),k=Math.floor(z);ctx.fillStyle='rgb('+rgb[k].map((a,i)=>Math.round(a+(rgb[k+1][i]-a)*(z-k))).join(',')+')';ctx.fillRect(i,j,1,1)}
+ }
+ return {ok:(ok*100/n).toFixed(1),both:(both*100/n).toFixed(1),img:draw?c.toDataURL():''}
+}
+const active=(id,k)=>Array.from($(id).children).forEach((b,i)=>{b.classList.toggle('on',i===k);b.setAttribute('aria-pressed',i===k)});
+function render(){
+ const edit=tab===1,cmp=tab===2,next=cmp&&proposed,light=document.body.classList.contains('light');
+ active('tabs',tab);active('band',band);active('scenario',proposed);$('scenario').hidden=!cmp;
+ $('compare').textContent=cmp?'返回分析':'对比方案　→';
+ $('head').textContent=['预测信号强度','墙体与材质','覆盖对比'][tab];
+ let h=heat(next,!edit),base=cmp?heat(0,false):h,alt=cmp?heat(1,false):h;
+ let ink=edit?'var(--txt)':light?'#203543':'#ebf5f7';
+ plan.innerHTML=`<g fill="var(--sub)" font-size="12" text-anchor="middle"><text x="450" y="32">14.72 m</text><text transform="translate(45 255) rotate(-90)">7.72 m</text><text x="757" y="485">2 m</text></g>
+ <path d="M82 28h315m106 0h315M82 23v10m736-10v10M43 62v152m0 82v152M38 62h10m-10 386h10M707 470v5h100v-5" fill="none" stroke="var(--sub)"/>
+ <rect x="82" y="62" width="736" height="386" fill="var(--card)"/>
+ ${edit?'':`<image href="${h.img}" x="82" y="62" width="736" height="386" preserveAspectRatio="none" opacity="${light?.56:.74}"/>`}
+ <g fill="none" stroke="${ink}" stroke-width="1.6" opacity=".45">${furniture}${doors}</g>
+ <rect x="82" y="62" width="736" height="386" fill="none" stroke="${ink}" stroke-width="7"/>
+ <path d="M104 62h148m149 0h74m169 0h111M130 448h136m409 0h92" stroke="var(--map)" stroke-width="3"/>
+ ${walls.map(([x,y,u,v,m],i)=>`<path data-wall="${i}" d="M${x} ${y}L${u} ${v}" stroke="${edit?colors[m]:ink}" stroke-width="${edit&&wall===i?12:5}" style="cursor:${edit?'pointer':'default'}"/>`).join('')}
+ ${rooms.map(([x,y,n])=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="14" font-weight="600" fill="${ink}" style="paint-order:stroke;stroke:var(--map);stroke-width:${edit||light?0:2};stroke-opacity:.33">${n}</text>`).join('')}
+ ${aps.map((a,i)=>`<g data-ap="${i}" transform="translate(${a.x} ${a.y})" style="cursor:grab" opacity="${edit?.48:1}"><circle r="28" fill="#142831" fill-opacity=".18" stroke="#fff" stroke-opacity=".75" stroke-dasharray="3 4"/><circle r="18" fill="#101821" stroke="${i===selected?'#cff957':'white'}" stroke-width="3"/><path d="M-10 -3q10 -9 20 0M-6 1q6 -5 12 0M-2 5q2 -2 4 0" stroke="#fff" fill="none" stroke-linecap="round" stroke-width="2.4"/><rect x="-54" y="26" width="108" height="24" rx="6" fill="#101821"/><text y="42" fill="white" font-size="12" text-anchor="middle">${a.name} AP · ${i&&next?17:20} dBm</text></g>`).join('')}`;
+ $('legend').innerHTML=edit?mats.map((m,i)=>`<span><b style="color:${colors[i]}">━</b> ${m}</span>`).join(''):'−84 <span class="ramp"></span> −44 dBm <div class="grow"></div>达标阈值 ≥ −67 dBm';
+ let stats=edit?[['内墙段',walls.length],['材质类型',new Set(walls.map(w=>w[4])).size],['图纸比例','50 px/m']]:[['达标面积',h.ok+'%'],['双 AP 重叠',h.both+'%'],['未达标面积',(113.6384*(100-h.ok)/100).toFixed(1)+' m²']];
+ $('stats').innerHTML=stats.map(([k,v])=>`<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
+ const a=aps[selected],m=walls[wall][4],delta=(alt.ok-base.ok).toFixed(1);
+ $('side').innerHTML=edit?`<div><h2>编辑墙段 · ${wall+1}</h2><p>点选墙线，调整其材质。</p><select id="material" aria-label="材质">${mats.map((n,i)=>`<option value="${i}" ${m===i?'selected':''}>${n}</option>`).join('')}</select><dl><dt>2.4 GHz 衰减</dt><dd>${loss[m][0]} dB</dd><dt>5 GHz 衰减</dt><dd>${loss[m][1]} dB</dd></dl></div><div><h3>材料分布</h3><dl>${mats.map((n,i)=>`<dt><b style="color:${colors[i]}">━</b> ${n}</dt><dd>${walls.filter(w=>w[4]===i).length} 段</dd>`).join('')}</dl><button class="primary" id="back">查看覆盖效果</button></div>`:
+ cmp?`<div><h2>主卧 AP · 降功率试算</h2><p>模拟保留两个信道，只将主卧发射功率降低一档。</p><dl><dt>发射功率</dt><dd>20 → 17 dBm</dd><dt>客厅 AP</dt><dd>保持 20 dBm</dd></dl></div><div><h3>当前 → 候选</h3><dl><dt>达标面积</dt><dd>${base.ok}% → ${alt.ok}%</dd><dt>双 AP 重叠</dt><dd>${base.both}% → ${alt.both}%</dd></dl><p>达标面积变化 ${delta} 个百分点。重叠减少也可能影响漫游，请核对边缘位置。</p></div><div><h3 class="accent">${alt.ok<base.ok?'建议保留当前功率':'需要现场核对'}</h3><p>${alt.ok<base.ok?"降低功率会缩小达标面积。":""}缺少实测，无法判断吞吐收益。</p><button id="back" class="primary">返回覆盖分析</button></div>`:
+ `<div><div class="row"><h2>接入点</h2><div class="grow"></div><small>2 台虚拟 AP</small></div>${aps.map((o,i)=>`<button data-index="${i}" class="item ${selected===i?'on':''}"><i>0${i+1}</i><span><b>${o.name} AP</b><small>信道 ${o.ch[band]}　·　20 dBm</small></span></button>`).join('')}</div><div><h3>${a.name} AP</h3><dl><dt>水平位置</dt><dd>${((a.x-82)/50).toFixed(1)} m</dd><dt>垂直位置</dt><dd>${((a.y-62)/50).toFixed(1)} m</dd><dt>安装高度</dt><dd>2.6 m</dd><dt>带宽</dt><dd>${band?80:20} MHz</dd></dl></div><div><h3 class="accent">${band?'共用一个 80 MHz 频块':'两个独立的 20 MHz 频块'}</h3><p>${band?'信道 36 和 48 的占用范围重叠。仅切换主信道无法分开这两台 AP。':'信道 1 和 11 分离，外部网络占用仍需现场测量。'}</p></div>`;
+ $('note').textContent=['拖动 AP 或选中后用方向键微调。热图为模型预测，未使用真实网络数据。','墙体衰减为示例假设。选择内墙后可修改材质，再查看热图变化。','切换当前与候选查看同一位置的差异。此原型不会向设备下发配置。'][tab];
+}
+function group(id,fn){Array.from($(id).children).forEach((b,i)=>b.onclick=()=>{fn(i);render()})}
+group('tabs',i=>tab=i);group('band',i=>band=i);group('scenario',i=>proposed=i);
+$('reset').onclick=reset;$('compare').onclick=()=>{tab=tab===2?0:2;proposed=1;render()};
+$('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('light')?'深色':'浅色';render()};
+$('side').onclick=e=>{let b=e.target.closest('button');if(!b)return;if(b.id==='back')tab=0;else selected=+b.dataset.index;render();if(tab===0&&b.dataset.index)$('side').querySelector('.on').focus()};
+$('side').onchange=e=>{if(e.target.id==='material'){walls[wall][4]=+e.target.value;render();$('material').focus()}};
+plan.onpointerdown=e=>{let g=e.target.closest('[data-ap]');if(tab===1&&e.target.hasAttribute('data-wall')){wall=+e.target.dataset.wall;render()}else if(g&&tab===0){selected=+g.dataset.ap;drag=e.pointerId;plan.setPointerCapture(drag);render()}};
+plan.onpointermove=e=>{if(drag!==e.pointerId)return;let p=new DOMPoint(e.clientX,e.clientY).matrixTransform(plan.getScreenCTM().inverse());move(p.x,p.y)};
+function move(x,y){Object.assign(aps[selected],{x:clamp(x,137,763),y:clamp(y,91,396)});render()}
+plan.onlostpointercapture=()=>drag=null;
+document.addEventListener('keydown',e=>{if(tab!==0||!e.key.startsWith('Arrow'))return;e.preventDefault();let a=aps[selected];move(a.x+5*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),a.y+5*((e.key==='ArrowDown')-(e.key==='ArrowUp')))});
+reset();
+</script></html>
